@@ -1,7 +1,7 @@
 <form hx-post="/diagnose" hx-target="#wizard" hx-swap="innerHTML">
     <input type="hidden" name="facts" value="{{ facts }}">
     <input type="hidden" name="qid" value="{{ qid }}">
-    <p><strong>{{ question[1] }}</strong></p>
+    <p><strong>{{ question_text }}</strong></p>
     <button name="answer" value="yes" type="submit">Да</button>
     <button name="answer" value="no" type="submit">Нет / Не знаю</button>
 </form>
