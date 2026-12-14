@@ -12,7 +12,7 @@ from django.contrib.auth import login as auth_login, authenticate
 from django.contrib.auth.models import User
 
 from .services import run_diagnosis 
-from .questions import SYMPTOM_QUESTIONS, CONTEXT_QUESTIONS, QUESTION_TEXT
+from .questions import SYMPTOM_QUESTIONS, CONTEXT_QUESTIONS, QUESTION_TEXT, select_next_question
 
 
 # ---------- Загрузка правил CLIPS с явной UTF-8 ----------
@@ -31,12 +31,23 @@ def _render_next(request, session, facts, parent_step):
         session.save()
         return render(request, "result.html", {"diagnoses": [session.final_diagnosis]})
 
-    qid = result["asks"][0]
-    return render(request, "question.html", {
+    qid = select_next_question(result["asks"], facts)
+    if qid is None:
+        session.finished = True
+        session.final_diagnosis = "Не удалось поставить диагноз по собранным фактам."
+        session.save()
+        return JsonResponse({
+            "type": "result",
+            "session_id": session.id,
+            "diagnoses": [session.final_diagnosis],
+        })
+
+    return JsonResponse({
+        "type": "question",
         "session_id": session.id,
         "qid": qid,
         "question_text": QUESTION_TEXT.get(qid, qid),
-        "facts": json.dumps(facts),
+        "facts": facts,
         "parent_step": parent_step,
     })
 
@@ -164,9 +175,20 @@ def api_diagnose(request, session_id):
             "session_id": session.id,
         })
 
-    qid = result["asks"][0]
+    qid = select_next_question(result["asks"], facts)
+    if qid is None:
+        session.finished = True
+        session.final_diagnosis = "Не удалось поставить диагноз по собранным фактам."
+        session.save()
+        return JsonResponse({
+            "type": "result",
+            "session_id": session.id,
+            "diagnoses": [session.final_diagnosis],
+        })
+
     return JsonResponse({
         "type": "question",
+        "session_id": session.id,
         "qid": qid,
         "question_text": QUESTION_TEXT.get(qid, qid),
         "facts": facts,

@@ -64,3 +64,43 @@ CONTEXT_QUESTIONS = {
 
 # Объединённый словарь для отображения
 QUESTION_TEXT = {**SYMPTOM_QUESTIONS, **CONTEXT_QUESTIONS}
+
+
+# Порядок вопросов: сначала базовая доступность, потом уточнения, потом остальное
+INITIAL_QUESTIONS = [
+    "ping-fails",
+    "ping-succeeds",
+    "host-os-running",
+]
+
+REMAINING_PRIMARY_QUESTIONS = [
+    qid for qid in SYMPTOM_QUESTIONS
+    if qid not in INITIAL_QUESTIONS
+]
+
+QUESTION_ORDER = (
+    INITIAL_QUESTIONS
+    + list(CONTEXT_QUESTIONS.keys())
+    + REMAINING_PRIMARY_QUESTIONS
+)
+
+QUESTION_PRIORITY = {qid: i for i, qid in enumerate(QUESTION_ORDER)}
+
+ALL_QUESTION_IDS = set(SYMPTOM_QUESTIONS) | set(CONTEXT_QUESTIONS)
+
+
+def get_answered_question_ids(facts):
+    answered = set()
+    for fact in facts:
+        parts = fact.split()
+        if len(parts) == 2 and parts[0] in ("symptom", "not-symptom", "context"):
+            answered.add(parts[1])
+    return answered
+
+
+def select_next_question(asks, facts):
+    answered = get_answered_question_ids(facts)
+    available = [qid for qid in asks if qid not in answered]
+    if not available:
+        return None
+    return min(available, key=lambda qid: QUESTION_PRIORITY.get(qid, 10000))
