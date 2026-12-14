@@ -1,13 +1,15 @@
 // stores/diagnosis.js
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { apiStart, apiFirstQuestion, apiSubmitAnswer, getSessionHistory } from "@/api";
+import { apiStart, apiFirstQuestion, apiSubmitAnswer, getSessionHistory, getSessions } from "@/api";
 
 export const useDiagnosisStore = defineStore("diagnosis", () => {
   const sessionId = ref(null);
   const current = ref(null); // { type, qid?, question_text?, facts?, parent_step?, diagnoses? }
   const loading = ref(false);
   const error = ref("");
+  const sessions = ref([]);              // <-- должно быть
+  const selectedSessionId = ref(null);
   const history = ref([]);
   const historyMeta = ref({ page: 1, pages: 1, total: 0 });
 
@@ -56,6 +58,33 @@ export const useDiagnosisStore = defineStore("diagnosis", () => {
       loading.value = false;
     }
   }
+  async function loadSessions() {
+    loading.value = true;
+    error.value = "";
+    try {
+      const data = await getSessions();
+      sessions.value = data.sessions;
+    } catch (e) {
+      error.value = e.message || "Не удалось загрузить сессии";
+    } finally {
+      loading.value = false;
+    }
+  }
+
+  async function loadHistory(sessionIdToLoad, page = 1, size = 50) {
+    if (!sessionIdToLoad) return;
+    loading.value = true;
+    try {
+      const data = await getSessionHistory(sessionIdToLoad, { page, size });
+      selectedSessionId.value = sessionIdToLoad;
+      history.value = data.steps;
+      historyMeta.value = { page: data.page, pages: data.pages, total: data.total };
+    } catch (e) {
+      error.value = e.message || "Не удалось загрузить историю";
+    } finally {
+      loading.value = false;
+    }
+  }
 
   function reset() {
     sessionId.value = null;
@@ -66,7 +95,8 @@ export const useDiagnosisStore = defineStore("diagnosis", () => {
   }
 
   return {
-    sessionId, current, loading, error, history, historyMeta,
-    startNew, answer, loadHistory, reset,
+    sessionId, current, loading, error,
+    sessions, selectedSessionId, history, historyMeta,
+    startNew, answer, loadSessions, loadHistory, reset,
   };
 });

@@ -158,3 +158,7 @@ export async function logout() {
 export async function whoami() {
   return request("/api/me/", { method: "GET" });
 }
+
+export function getSessions() {
+  return request("/api/sessions/", { method: "GET" });
+}

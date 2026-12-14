@@ -95,6 +95,22 @@ def diagnose(request, session_id):
     )
 
     return _render_next(request, session, facts, parent_step=step.id)
+
+@login_required
+def api_sessions(request):
+    sessions = DiagnosticSession.objects.filter(user=request.user).order_by("-created_at")
+    data = [
+        {
+            "id": s.id,
+            "created_at": s.created_at.isoformat(),
+            "finished": s.finished,
+            "final_diagnosis": s.final_diagnosis,
+            "steps_count": s.steps.count(),
+        }
+        for s in sessions
+    ]
+    return JsonResponse({"sessions": data})
+
 @login_required
 def session_history_api(request, session_id):
     session = get_object_or_404(DiagnosticSession, id=session_id, user=request.user)
