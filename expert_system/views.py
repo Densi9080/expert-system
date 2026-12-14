@@ -8,7 +8,7 @@ from django.shortcuts import render, get_object_or_404
 from .models import DiagnosticSession, DiagnosticStep
 from django.core.paginator import Paginator
 from django.views.decorators.csrf import ensure_csrf_cookie
-from django.contrib.auth import login as auth_login
+from django.contrib.auth import login as auth_login, authenticate
 from django.contrib.auth.models import User
 
 from .services import run_diagnosis 
@@ -205,5 +205,25 @@ def api_register(request):
         return JsonResponse({"error": "Пользователь уже существует"}, status=400)
 
     user = User.objects.create_user(username=username, password=password)
+    auth_login(request, user)
+    return JsonResponse({"id": user.id, "username": user.username})
+
+@ensure_csrf_cookie
+def api_login(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+
+    if request.content_type == "application/json":
+        data = json.loads(request.body)
+        username = data.get("username")
+        password = data.get("password")
+    else:
+        username = request.POST.get("username")
+        password = request.POST.get("password")
+
+    user = authenticate(request, username=username, password=password)
+    if user is None:
+        return JsonResponse({"error": "Неверный логин или пароль"}, status=400)
+
     auth_login(request, user)
     return JsonResponse({"id": user.id, "username": user.username})

@@ -9,6 +9,11 @@ export const useAuthStore = defineStore("auth", () => {
 
   const isAuthenticated = computed(() => !!user.value);
 
+  function getCookie(name) {
+  const match = document.cookie.match(new RegExp("(^|;\\s*)" + name + "=([^;]*)"));
+  return match ? decodeURIComponent(match[2]) : null;
+}
+
   async function fetchMe() {
     try {
       const res = await fetch("/api/me/", { credentials: "include" });
@@ -24,35 +29,35 @@ export const useAuthStore = defineStore("auth", () => {
     }
   }
 
-  async function login(username, password) {
-    loading.value = true;
-    error.value = "";
-    try {
-      const body = new URLSearchParams({ username, password });
-      const res = await fetch("/login/", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
-        credentials: "include",
-      });
-      if (!res.ok) {
-        error.value = "Неверный логин или пароль";
-        return false;
-      }
-      await fetchMe();
-      return true;
-    } catch (e) {
-      error.value = "Ошибка сети";
+ async function login(username, password) {
+  loading.value = true;
+  error.value = "";
+  try {
+    const res = await fetch("/api/login/", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": getCookie("csrftoken") || "",
+      },
+      credentials: "include",
+      body: JSON.stringify({ username, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      error.value = data.error || "Неверный логин или пароль";
       return false;
-    } finally {
-      loading.value = false;
     }
+    await fetchMe();
+    return true;
+  } catch (e) {
+    error.value = "Ошибка сети";
+    return false;
+  } finally {
+    loading.value = false;
   }
-
-  function getCookie(name) {
-  const match = document.cookie.match(new RegExp("(^|;\\s*)" + name + "=([^;]*)"));
-  return match ? decodeURIComponent(match[2]) : null;
 }
+
+  
 
 async function register(username, password, password2) {
   loading.value = true;
