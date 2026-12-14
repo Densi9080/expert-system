@@ -12,6 +12,16 @@ export default defineConfig({
     vueJsx(),
     vueDevTools(),
   ],
+  server: {
+    proxy: {
+      "/api": "http://localhost:8000",
+      "/login": "http://localhost:8000",
+      "/logout": "http://localhost:8000",
+      "/start": "http://localhost:8000",
+      "/diagnose": "http://localhost:8000",
+      "/history": "http://localhost:8000",
+    },
+  },
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

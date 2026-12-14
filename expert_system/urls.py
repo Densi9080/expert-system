@@ -8,4 +8,7 @@ urlpatterns = [
     # API для Vue
     path("api/start/", views.api_start, name="api_start"),
     path("api/diagnose/<int:session_id>/", views.api_diagnose, name="api_diagnose"),
+    path("api/me/", views.api_me, name="api_me"),
+    path("api/register/", views.api_register, name="api_register"),
+    path("api/csrf/", views.api_csrf, name="api_csrf"),
 ]

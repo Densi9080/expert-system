@@ -7,6 +7,9 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404
 from .models import DiagnosticSession, DiagnosticStep
 from django.core.paginator import Paginator
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.contrib.auth import login as auth_login
+from django.contrib.auth.models import User
 
 from .services import run_diagnosis 
 from .questions import SYMPTOM_QUESTIONS, CONTEXT_QUESTIONS, QUESTION_TEXT
@@ -169,3 +172,38 @@ def api_diagnose(request, session_id):
         "facts": facts,
         "parent_step": parent_step,
     })
+
+
+
+@ensure_csrf_cookie
+def api_csrf(request):
+    return JsonResponse({"ok": True})
+
+
+@login_required
+def api_me(request):
+    return JsonResponse({
+        "id": request.user.id,
+        "username": request.user.username,
+    })
+
+
+@ensure_csrf_cookie
+def api_register(request):
+    if request.method != "POST":
+        return JsonResponse({"error": "Method not allowed"}, status=405)
+    data = json.loads(request.body)
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    password2 = data.get("password2") or ""
+
+    if not username or not password:
+        return JsonResponse({"error": "Логин и пароль обязательны"}, status=400)
+    if password != password2:
+        return JsonResponse({"error": "Пароли не совпадают"}, status=400)
+    if User.objects.filter(username=username).exists():
+        return JsonResponse({"error": "Пользователь уже существует"}, status=400)
+
+    user = User.objects.create_user(username=username, password=password)
+    auth_login(request, user)
+    return JsonResponse({"id": user.id, "username": user.username})
