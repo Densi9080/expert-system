@@ -1,31 +1,41 @@
-import os
-import tempfile
 
 from django.shortcuts import render
 import json
-import clips
+
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import render, get_object_or_404
 from .models import DiagnosticSession, DiagnosticStep
 from django.core.paginator import Paginator
 
+from .services import run_diagnosis 
 from .questions import SYMPTOM_QUESTIONS, CONTEXT_QUESTIONS, QUESTION_TEXT
 
 
 # ---------- Загрузка правил CLIPS с явной UTF-8 ----------
-def load_rules(env):
-    path = os.path.abspath("bmc.clp")
-    with open(path, "r", encoding="utf-8") as f:
-        text = f.read()
-    with tempfile.NamedTemporaryFile("w", suffix=".clp",
-                                     delete=False, encoding="utf-8") as tmp:
-        tmp.write(text)
-        tmp_path = tmp.name
-    try:
-        env.load(tmp_path)
-    finally:
-        os.unlink(tmp_path)
+def _render_next(request, session, facts, parent_step):
+    result = run_diagnosis(facts)
+
+    if result["diagnoses"]:
+        session.finished = True
+        session.final_diagnosis = "; ".join(result["diagnoses"])
+        session.save()
+        return render(request, "result.html", {"diagnoses": result["diagnoses"]})
+
+    if not result["asks"]:
+        session.finished = True
+        session.final_diagnosis = "Не удалось поставить диагноз по собранным фактам."
+        session.save()
+        return render(request, "result.html", {"diagnoses": [session.final_diagnosis]})
+
+    qid = result["asks"][0]
+    return render(request, "question.html", {
+        "session_id": session.id,
+        "qid": qid,
+        "question_text": QUESTION_TEXT.get(qid, qid),
+        "facts": json.dumps(facts),
+        "parent_step": parent_step,
+    })
 
 
 
@@ -71,38 +81,6 @@ def diagnose(request, session_id):
     )
 
     return _render_next(request, session, facts, parent_step=step.id)
-
-
-def _render_next(request, session, facts, parent_step):
-    env = clips.Environment()
-    # загрузка правил (как в предыдущих ответах)
-    load_rules(env)
-
-    for f in facts:
-        try:
-            env.assert_string(f"({f})")
-        except clips.CLIPSError:
-            pass
-    env.run()
-
-    diagnoses = [str(f[0]) for f in env.facts() if f.template.name == "diagnosis"]
-    asks = [str(f[0]) for f in env.facts() if f.template.name == "ask"]
-
-    if diagnoses:
-        session.finished = True
-        session.final_diagnosis = "; ".join(diagnoses)
-        session.save()
-        return render(request, "result.html", {"diagnoses": diagnoses})
-
-    qid = asks[0]
-    return render(request, "question.html", {
-        "session_id": session.id,
-        "qid": qid,
-        "question_text": QUESTION_TEXT.get(qid, qid),
-        "facts": json.dumps(facts),
-        "parent_step": parent_step,
-    })
-
 @login_required
 def session_history_api(request, session_id):
     session = get_object_or_404(DiagnosticSession, id=session_id, user=request.user)
@@ -138,4 +116,56 @@ def session_history_api(request, session_id):
         "page": page_obj.number,
         "pages": paginator.num_pages,
         "total": paginator.count,
+    })
+
+@login_required
+def api_start(request):
+    session = DiagnosticSession.objects.create(user=request.user)
+    return JsonResponse({"session_id": session.id})
+
+@login_required
+def api_diagnose(request, session_id):
+    session = get_object_or_404(DiagnosticSession, id=session_id, user=request.user)
+
+    if request.method == "GET":
+        facts = []
+        parent_step = None
+    else:
+        data = json.loads(request.body)
+        qid = data["qid"]
+        answer = data["answer"]
+        facts = data.get("facts", [])
+        parent_id = data.get("parent_step") or None
+
+        if qid in CONTEXT_QUESTIONS:
+            facts.append(f"context {qid}" if answer == "yes" else f"not-symptom {qid}")
+        else:
+            facts.append(f"symptom {qid}" if answer == "yes" else f"not-symptom {qid}")
+
+        step = DiagnosticStep.objects.create(
+            session=session, parent_id=parent_id,
+            question_id=qid, question_text=QUESTION_TEXT.get(qid, qid),
+            answer=answer, facts_snapshot=facts,
+        )
+        parent_step = step.id
+
+    result = run_diagnosis(facts)  # {"diagnoses": [...], "asks": [...]}
+
+    if result["diagnoses"]:
+        session.finished = True
+        session.final_diagnosis = "; ".join(result["diagnoses"])
+        session.save()
+        return JsonResponse({
+            "type": "result",
+            "diagnoses": result["diagnoses"],
+            "session_id": session.id,
+        })
+
+    qid = result["asks"][0]
+    return JsonResponse({
+        "type": "question",
+        "qid": qid,
+        "question_text": QUESTION_TEXT.get(qid, qid),
+        "facts": facts,
+        "parent_step": parent_step,
     })
