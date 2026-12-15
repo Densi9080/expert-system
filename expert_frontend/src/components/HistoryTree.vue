@@ -12,6 +12,17 @@
           <span class="answer" :class="s.answer">{{ s.answer === "yes" ? "Да" : "Нет" }}</span>
           <span v-if="s.parent" class="parent">→ родитель #{{ s.parent }}</span>
         </div>
+
+        <details v-if="s.fired_rules && s.fired_rules.length">
+          <summary>Сработавшие правила ({{ s.fired_rules.length }})</summary>
+          <ol class="rules">
+            <li v-for="(r, i) in s.fired_rules" :key="i">
+              <span class="rule-name">{{ r.rule }}</span>
+              <span class="salience">salience {{ r.salience }}</span>
+            </li>
+          </ol>
+        </details>
+
         <details>
           <summary>Факты на шаге</summary>
           <pre>{{ JSON.stringify(s.facts_snapshot, null, 2) }}</pre>
@@ -36,4 +47,7 @@ defineProps({ steps: { type: Array, default: () => [] } });
 .answer.no { background: #fee2e2; color: #991b1b; }
 .parent { color: #666; font-size: 12px; }
 pre { background: #f5f5f5; padding: 8px; border-radius: 6px; overflow: auto; font-size: 12px; }
+.rules { margin: 8px 0 0; padding-left: 20px; font-size: 13px; }
+.rule-name { font-family: monospace; }
+.salience { color: #888; font-size: 11px; margin-left: 8px; }
 </style>

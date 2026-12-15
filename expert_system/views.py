@@ -130,6 +130,7 @@ def session_history_api(request, session_id):
             "question_text": s.question_text,
             "answer": s.answer,
             "facts_snapshot": s.facts_snapshot,
+            "fired_rules": s.fired_rules,
             "created_at": s.created_at.isoformat(),
         }
         for s in page_obj
@@ -149,6 +150,28 @@ def session_history_api(request, session_id):
     })
 
 @login_required
+def api_explain(request, session_id):
+    session = get_object_or_404(DiagnosticSession, id=session_id, user=request.user)
+    steps = session.steps.order_by("created_at")
+    chain = [
+        {
+            "step_id": s.id,
+            "question_id": s.question_id,
+            "question_text": s.question_text,
+            "answer": s.answer,
+            "fired_rules": s.fired_rules,
+            "facts_snapshot": s.facts_snapshot,
+        }
+        for s in steps
+    ]
+    return JsonResponse({
+        "session_id": session.id,
+        "finished": session.finished,
+        "final_diagnosis": session.final_diagnosis,
+        "chain": chain,
+    })
+
+@login_required
 def api_start(request):
     session = DiagnosticSession.objects.create(user=request.user)
     return JsonResponse({"session_id": session.id})
@@ -157,9 +180,11 @@ def api_start(request):
 def api_diagnose(request, session_id):
     session = get_object_or_404(DiagnosticSession, id=session_id, user=request.user)
 
+    step = None
+    parent_step = None
+
     if request.method == "GET":
         facts = []
-        parent_step = None
     else:
         data = json.loads(request.body)
         qid = data["qid"]
@@ -173,13 +198,22 @@ def api_diagnose(request, session_id):
             facts.append(f"symptom {qid}" if answer == "yes" else f"not-symptom {qid}")
 
         step = DiagnosticStep.objects.create(
-            session=session, parent_id=parent_id,
-            question_id=qid, question_text=QUESTION_TEXT.get(qid, qid),
-            answer=answer, facts_snapshot=facts,
+            session=session,
+            parent_id=parent_id,
+            question_id=qid,
+            question_text=QUESTION_TEXT.get(qid, qid),
+            answer=answer,
+            facts_snapshot=facts,
         )
         parent_step = step.id
 
-    result = run_diagnosis(facts)  # {"diagnoses": [...], "asks": [...]}
+    # Один вызов run_diagnosis на оба случая (GET и POST)
+    result = run_diagnosis(facts)
+
+    # Если шаг был создан — сохраняем в него сработавшие правила
+    if step is not None:
+        step.fired_rules = result.get("fired_rules", [])
+        step.save()
 
     if result["diagnoses"]:
         session.finished = True
@@ -187,8 +221,8 @@ def api_diagnose(request, session_id):
         session.save()
         return JsonResponse({
             "type": "result",
-            "diagnoses": result["diagnoses"],
             "session_id": session.id,
+            "diagnoses": result["diagnoses"],
         })
 
     qid = select_next_question(result["asks"], facts)
@@ -210,7 +244,6 @@ def api_diagnose(request, session_id):
         "facts": facts,
         "parent_step": parent_step,
     })
-
 
 
 @ensure_csrf_cookie

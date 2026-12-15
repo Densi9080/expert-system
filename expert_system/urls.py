@@ -13,4 +13,5 @@ urlpatterns = [
     path("api/csrf/", views.api_csrf, name="api_csrf"),
     path("api/login/", views.api_login, name="api_login"),
     path("api/sessions/", views.api_sessions, name="api_sessions"),
+    path("api/explain/<int:session_id>/", views.api_explain, name="api_explain"),
 ]

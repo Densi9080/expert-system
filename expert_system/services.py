@@ -1,11 +1,10 @@
 import os
 import tempfile
 from django.conf import settings
-import clips
+from clips import Environment
 
 
 def _rules_path():
-    """Ищем bmc.clp в корне проекта, затем в приложении."""
     candidates = [
         os.path.join(settings.BASE_DIR, "bmc.clp"),
         os.path.join(settings.BASE_DIR, "expert_system", "bmc.clp"),
@@ -13,13 +12,10 @@ def _rules_path():
     for path in candidates:
         if os.path.exists(path):
             return path
-    raise FileNotFoundError(
-        f"bmc.clp не найден. Проверены пути: {candidates}"
-    )
+    raise FileNotFoundError(f"bmc.clp не найден. Проверены пути: {candidates}")
 
 
 def _load_rules(env):
-    """Загружает правила через временный файл в UTF-8 (обход кодировки Windows)."""
     path = _rules_path()
     with open(path, "r", encoding="utf-8") as f:
         text = f.read()
@@ -35,38 +31,25 @@ def _load_rules(env):
 
 
 def run_diagnosis(facts):
-    """
-    Запускает CLIPS с заданными фактами.
-
-    facts: список строк без внешних скобок, например
-           ["symptom ping-fails", "context network-unreachable"]
-
-    Возвращает:
-        {
-            "diagnoses": ["текст диагноза", ...],
-            "asks": ["qid", ...],
-        }
-    """
-    env = clips.Environment()
+    env = Environment()  # clipspy
     _load_rules(env)
-
     for fact in facts:
         try:
             env.assert_string(f"({fact})")
-        except clips.CLIPSError:
-            # Некорректный факт не должен ронять весь диагностический запрос.
-            # В проде здесь стоит логировать, но не падать.
+        except Exception:
             continue
-
     env.run()
 
     diagnoses = []
     asks = []
+    fired = []
     for f in env.facts():
         name = f.template.name
         if name == "diagnosis":
             diagnoses.append(str(f[0]))
         elif name == "ask":
             asks.append(str(f[0]))
+        elif name == "fired":
+            fired.append({"rule": str(f[0]), "salience": None})
 
-    return {"diagnoses": diagnoses, "asks": asks}
+    return {"diagnoses": diagnoses, "asks": asks, "fired_rules": fired}

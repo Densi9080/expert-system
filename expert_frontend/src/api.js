@@ -128,6 +128,10 @@ export function getSessionHistory(sessionId, { page = 1, size = 50 } = {}) {
   return request(`/history/${sessionId}/json/?${qs}`, { method: "GET" });
 }
 
+export function getExplanation(sessionId) {
+  return request(`/api/explain/${sessionId}/`, { method: "GET" });
+}
+
 // ---------- Авторизация ----------
 
 /** Логин через Django-форму (если используете стандартный LoginView). */
